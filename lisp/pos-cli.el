@@ -194,6 +194,8 @@ Exit 0 done or clean, 1 findings, 2 refused.
         (let ((report (vconcat (pos-ledger-check root))))
           (dolist (child (pos-ledger-not-present root))
             (message "not present: %s" child))
+          (dolist (archive (pos-ledger-undeclared-roots root))
+            (message "not declared: %s" archive))
           (pos-bytes-print report)
           (kill-emacs (if (pos-checkpoint-findings-p report) 1 0))))
        (`("checkpoint" ,root)
