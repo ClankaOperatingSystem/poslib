@@ -376,8 +376,10 @@ at the directory itself and, where the directory has a configuration,
 at each child, each scope its archives name, and each directory
 directly beneath its projects path, and at what each of those declares
 in turn. An archive at any other scope is not found for reading. The
-integrity check walks the tree, and names such an archive as not
-declared.
+integrity check and the lint walk the tree, and report such an archive
+as not declared. A read that finds nothing, where a configuration
+declares a child not on disk or an archive scope with no archive,
+names each and is refused as declared, not absent.
 
 The tree tool maintains a marked block in each repository's
 .git/info/exclude for its uncommitted archives. It covers each declared

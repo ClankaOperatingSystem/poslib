@@ -513,5 +513,16 @@ the root's file is found, naming it."
                                   (pos-lint))
                       root))))))
 
+(ert-deftest pos-lint/an-archive-no-configuration-declares-is-a-finding ()
+  "An archive at a scope no configuration declares is a finding.
+The reading commands do not see it.  A declared one is none."
+  (pos-test-with-temp-dir dir
+    (let ((root (file-truename dir)))
+      (pos-test-write-files root `((".clankos/config.yaml" . ,(pos-test-declaring "kept"))))
+      (dolist (scope '("kept" "loose"))
+        (make-directory (expand-file-name ".clankos/archives" (expand-file-name scope root)) t))
+      (should (equal '("undeclared-archive: loose/.clankos/archives: no configuration declares it, so reading commands do not see it; add its scope to a configuration's archives")
+                     (mapcar #'pos-finding-message (pos-lint-undeclared-archives root)))))))
+
 (provide 'pos-lint-test)
 ;;; pos-lint-test.el ends here
