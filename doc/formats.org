@@ -463,7 +463,7 @@ archived file, =fetch= and an Org =ipfs:= link, finds them from the
 configurations instead (=doc/pos-directory.txt=, section 4), and does
 not see an archive at a scope no configuration declares. The check
 names each such archive on standard error, one to a line, as
-=not declared: PATH=, and it is not a finding.
+=not declared: PATH=, and it is a finding: the check exits 1.
 
 A root differing from the recorded root shows a change since sealing
 that no file shows, such as an added directory. For a schema 3 ledger
