@@ -308,5 +308,17 @@ Its own archive is found, and an archive beneath it is not."
       (should (equal (list (expand-file-name ".clankos/archives" root))
                      (pos-ledger-declared-roots root))))))
 
+(ert-deftest pos-ledger/an-undeclared-archive-fails-the-check ()
+  "The check fails while an archive is at a scope no configuration declares.
+The reading commands would not see it.  Declared, it passes."
+  (pos-test-with-scope
+    (pos-test-scope-sealed scope)
+    (let ((check (lambda ()
+                   (car (pos-test-program nil "pos-seal-batch" "check" dir)))))
+      (pos-test-program nil "pos-seal-batch" "checkpoint" dir)
+      (should (= 1 (funcall check)))
+      (pos-test-write-files dir `((".clankos/config.yaml" . ,(pos-test-declaring "scope"))))
+      (should (= 0 (funcall check))))))
+
 (provide 'pos-ledger-test)
 ;;; pos-ledger-test.el ends here
