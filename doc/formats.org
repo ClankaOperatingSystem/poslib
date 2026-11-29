@@ -622,7 +622,11 @@ its ledger. A file a keeper keeps is read from the keeper
 (=doc/remote-archive-protocol.txt=) by the CID its ledger enrols, and
 bytes that are not that CID's are refused (=entry=); what the keeper
 refuses is refused by its kind. A directory, a CID no such archive
-holds, and text that is no link are refused (=absent=).
+holds, and text that is no link are refused (=absent=). Where no scope
+has the file and a configuration beneath them declares a child not on
+disk, or names an archive scope that has no archive, the file may be
+there: the link is refused (=declared=), naming each such path and the
+check to run.
 
 =fetch LINK --keeper URL= reads LINK from the keeper at URL, for a reader
 under no scope that enrols it. The keeper's ledger is read from it

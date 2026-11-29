@@ -320,5 +320,21 @@ The reading commands would not see it.  Declared, it passes."
       (pos-test-write-files dir `((".clankos/config.yaml" . ,(pos-test-declaring "scope"))))
       (should (= 0 (funcall check))))))
 
+(ert-deftest pos-ledger/what-is-declared-and-not-there-is-named ()
+  "A declared child or archive scope that is not there is named as missing.
+A one-file project beneath the projects path is a file, and is not."
+  (pos-test-with-temp-dir dir
+    (let ((root (file-truename dir)))
+      (pos-test-write-files
+       root
+       `((".clankos/config.yaml"
+          . ,(concat (pos-test-declaring "gone" "here")
+                     "archives:\n  - scope: empty\n    kept: committed\n"))
+         ("projects/one.org" . "* One\n")))
+      (make-directory (expand-file-name "here" root))
+      (make-directory (expand-file-name "empty" root))
+      (should (equal (list (expand-file-name "empty" root) (expand-file-name "gone" root))
+                     (pos-ledger-declared-missing root))))))
+
 (provide 'pos-ledger-test)
 ;;; pos-ledger-test.el ends here
