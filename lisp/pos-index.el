@@ -236,7 +236,23 @@ keeper keeps is fetched from it and shown read-only."
                          (pop-to-buffer-same-window buffer)
                          buffer))
                      scopes))
-          (t (user-error "No archived file for %s" uri)))))
+          (t (condition-case err (pos-index--refuse-missing uri scopes)
+               (pos-ledger-refused (user-error "%s" (nth 2 err))))))))
+
+(defun pos-index--refuse-missing (uri scopes)
+  "Refuse URI, which none of SCOPES has.
+Refuse `declared' when a configuration beneath them declares a
+directory not on disk or an archive not there, naming each and the
+check that reports it: the file may be there.  Else refuse `absent'."
+  (if-let* ((missing (delete-dups (mapcan (lambda (scope)
+                                            (copy-sequence
+                                             (pos-ledger-declared-missing scope)))
+                                          scopes))))
+      (pos-ledger-refuse 'declared
+                         "No archived file for %s here; declared and not on disk: %s; \
+run archive-integrity check"
+                         uri (string-join (sort missing #'string<) ", "))
+    (pos-ledger-refuse 'absent "No archived file for %s" uri)))
 
 (defun pos-index-bytes (uri &optional directory)
   "Return the bytes of the archived file URI names, a unibyte string.
@@ -244,8 +260,9 @@ URI is ipfs://CID or ipfs://CID/PATH.  Each scope above DIRECTORY, by
 default the current one, is tried, nearest first.  A file on disk is
 read as it lies.  A file a keeper keeps is read from the keeper and
 must have the CID its ledger enrols it under, else `entry'.  Refuse
-`absent' if URI is no such link or no scope has such a file; a
-directory is not a file."
+`absent' if URI is no such link or no scope has such a file, and
+`declared' if none has it and a configuration declares what is not on
+disk; a directory is not a file."
   (unless (string-match-p "\\`ipfs://[^/?#:]" uri)
     (pos-ledger-refuse 'absent "Not an ipfs:// link: %s" uri))
   (let* ((scopes (pos-index--scopes (or directory default-directory)))
@@ -263,7 +280,7 @@ directory is not a file."
                           'entry "The keeper's bytes are not those of %s" file-cid))
                        bytes)))
                   scopes)
-        (pos-ledger-refuse 'absent "No archived file for %s" uri))))
+        (pos-index--refuse-missing uri scopes))))
 
 ;;;; A keeper named by the caller
 

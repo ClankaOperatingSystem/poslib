@@ -320,5 +320,19 @@ bytes would read as UTF-8.  UTF-8 text is still text."
               (kill-buffer))
           (kill-buffer (find-buffer-visiting canon)))))))
 
+(ert-deftest pos-index/a-link-not-found-names-what-is-declared-and-not-on-disk ()
+  "A link no scope has is refused as declared while a declared scope is missing.
+The file may be in the child not cloned, so the refusal names it and
+the check to run, not that the file is absent."
+  (pos-index-test-with-sealed
+    (pos-test-write-files scope `((".clankos/config.yaml" . ,(pos-test-declaring "gone"))))
+    (let ((err (should-error (pos-index-bytes "ipfs://bafkreiaaaa" scope)
+                             :type 'pos-ledger-refused)))
+      (should (equal 'declared (cadr err)))
+      (should (string-match-p "gone; run archive-integrity check" (nth 2 err))))
+    (delete-file (expand-file-name ".clankos/config.yaml" scope))
+    (should (equal 'absent (cadr (should-error (pos-index-bytes "ipfs://bafkreiaaaa" scope)
+                                               :type 'pos-ledger-refused))))))
+
 (provide 'pos-index-test)
 ;;; pos-index-test.el ends here
