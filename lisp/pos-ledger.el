@@ -96,6 +96,10 @@
 ;;   its ancestors.
 ;; - `pos-ledger-roots': the outermost archives under ROOT, in path
 ;;   order.
+;; - `pos-ledger-declared-roots': the archives of ROOT and of the scopes
+;;   its configurations declare, without walking the tree.
+;; - `pos-ledger-undeclared-roots': the archives under ROOT that no
+;;   configuration declares.
 ;; - `pos-ledger-checkpoint-files': the checkpoint files covering ROOT
 ;;   and ARCHIVES.
 ;; - `pos-ledger-cids': the CIDs of ARCHIVE and everything in it, as
@@ -976,6 +980,66 @@ directory of its own.  A ROOT named archives is its scope's archive."
                 (pos-ledger-refuse 'link "Symlink in discovery: %s" path))
               (walk path)))))
       (sort found #'pos-ledger--path<))))
+
+(defun pos-ledger--declared-beneath (dir)
+  "Return the directories beneath DIR its configuration declares as scopes.
+Its children, the scopes its archives name, and each directory
+directly beneath its projects path; none if DIR has no configuration.
+A configuration refused is refused as `config'."
+  (when-let* ((file (pos-node-config-file dir)))
+    (let* ((config (condition-case err
+                       (pos-node-read-config
+                        (decode-coding-string
+                         (pos-bytes-read (expand-file-name file dir)) 'utf-8))
+                     (pos-node-refused
+                      (pos-ledger-refuse-at 'config dir (list file)
+                                            "Configuration refused (%s)" (cadr err)))))
+           (path (alist-get 'projects config))
+           (at (and (stringp path) (expand-file-name path dir))))
+      (append
+       (mapcar (lambda (child) (expand-file-name (alist-get 'path child) dir))
+               (alist-get 'children config))
+       (delq nil (mapcar (lambda (archive)
+                           (let ((scope (alist-get 'scope archive)))
+                             (unless (equal scope ".") (expand-file-name scope dir))))
+                         (alist-get 'archives config)))
+       (and at (file-directory-p at)
+            (mapcar (lambda (name) (expand-file-name name at))
+                    (seq-remove (lambda (name) (string-match-p "\\`[._]" name))
+                                (pos-ledger-entry-names at))))))))
+
+(defun pos-ledger-declared-roots (root)
+  "Return the archives of ROOT and of the scopes declared beneath it.
+As `pos-ledger-roots', but from the configurations, not a walk of the
+tree: ROOT's own archive, then, where ROOT has a configuration, the
+archives of the children, archive scopes and projects it declares, and
+of what each of them declares in turn.  An archive at a scope no
+configuration declares is not found; `pos-ledger-undeclared-roots'
+names it.  A declared directory not on disk is passed over."
+  (let ((root (file-truename (pos-ledger-checked root))))
+    (if (equal (file-name-nondirectory root) "archives")
+        (pos-ledger-roots root)
+      (unless (file-directory-p root)
+        (pos-ledger-refuse 'root "Root must be an existing directory"))
+      (let (found seen)
+        (named-let visit ((dir root))
+          (unless (member dir seen)
+            (push dir seen)
+            (when-let* ((archive (pos-ledger--archive-at dir)))
+              (push archive found))
+            (dolist (path (pos-ledger--declared-beneath dir))
+              (when (file-directory-p path)
+                (when (file-symlink-p path)
+                  (pos-ledger-refuse 'link "Symlink in discovery: %s" path))
+                (visit (directory-file-name path))))))
+        (sort (delete-dups found) #'pos-ledger--path<)))))
+
+(defun pos-ledger-undeclared-roots (root)
+  "Return the archives under ROOT that no configuration declares.
+Those `pos-ledger-roots' finds by walking the tree and
+`pos-ledger-declared-roots' does not: the reading commands do not
+see them."
+  (seq-difference (pos-ledger-roots root) (pos-ledger-declared-roots root)))
 
 (defun pos-ledger-anchor-base (root)
   "Return the scope whose checkpoints cover ROOT.

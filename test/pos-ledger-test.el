@@ -273,5 +273,40 @@ found there and the head is unmatched."
       (delete-directory integrity t)
       (pos-test-refused pos-ledger-refused "anchor" (pos-ledger-check dir)))))
 
+(ert-deftest pos-ledger/the-configurations-say-where-the-archives-are ()
+  "Archives are found from what the configurations declare, not by a walk.
+The root's own archive, a declared child's, a declared archive
+scope's and a project's beneath the projects path are found, and so
+is what a child declares in turn.  An archive no configuration
+declares is not found, and is named as undeclared."
+  (pos-test-with-temp-dir dir
+    (let ((root (file-truename dir)))
+      (pos-test-write-files
+       root
+       `((".clankos/config.yaml"
+          . ,(concat (pos-test-declaring "child")
+                     "archives:\n  - scope: kept-here\n    kept: committed\n"))
+         ("child/.clankos/config.yaml" . ,(pos-test-declaring "grandchild"))))
+      (dolist (scope '("." "child" "child/grandchild" "kept-here" "projects/p" "loose/deep"))
+        (make-directory (expand-file-name ".clankos/archives" (expand-file-name scope root)) t))
+      (let ((rel (lambda (archives)
+                   (mapcar (lambda (a) (file-relative-name a root)) archives))))
+        (should (equal '(".clankos/archives" "child/.clankos/archives"
+                         "child/grandchild/.clankos/archives"
+                         "kept-here/.clankos/archives" "projects/p/.clankos/archives")
+                       (funcall rel (pos-ledger-declared-roots root))))
+        (should (equal '("loose/deep/.clankos/archives")
+                       (funcall rel (pos-ledger-undeclared-roots root))))))))
+
+(ert-deftest pos-ledger/a-scope-with-no-configuration-has-its-own-archive ()
+  "A scope with no configuration declares nothing beneath it.
+Its own archive is found, and an archive beneath it is not."
+  (pos-test-with-temp-dir dir
+    (let ((root (file-truename dir)))
+      (dolist (scope '("." "below"))
+        (make-directory (expand-file-name ".clankos/archives" (expand-file-name scope root)) t))
+      (should (equal (list (expand-file-name ".clankos/archives" root))
+                     (pos-ledger-declared-roots root))))))
+
 (provide 'pos-ledger-test)
 ;;; pos-ledger-test.el ends here

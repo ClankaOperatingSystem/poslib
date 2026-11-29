@@ -370,6 +370,15 @@ as is one that climbs (bad-path).
 The entry for an archive is looked for in the nearest node at or above
 its scope: the nearest directory with a configuration.
 
+A command that reads an archived file finds the archives from the
+configurations, not by walking the tree. Beneath a directory it looks
+at the directory itself and, where the directory has a configuration,
+at each child, each scope its archives name, and each directory
+directly beneath its projects path, and at what each of those declares
+in turn. An archive at any other scope is not found for reading. The
+integrity check walks the tree, and names such an archive as not
+declared.
+
 The tree tool maintains a marked block in each repository's
 .git/info/exclude for its uncommitted archives. It covers each declared
 node, each explicitly named archive scope (even before its directory

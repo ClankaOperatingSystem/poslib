@@ -20,10 +20,11 @@
 
 ;;; Commentary:
 
-;; The index from CID to path, for a scope's archives and those within
-;; them.  It is ephemera: kept in the scope's _index/, rebuilt from the
-;; sealed archives whenever it is missing or cannot answer, and never
-;; itself evidence.
+;; The index from CID to path, for a scope's archives and those its
+;; configurations declare beneath it, found without walking the tree.
+;; It is ephemera: kept in the scope's _index/, rebuilt from the sealed
+;; archives whenever it is missing or cannot answer, and never itself
+;; evidence.
 ;;
 ;; - `pos-index-build': rebuild and save a scope's index.
 ;; - `pos-index-resolve': where the file an ipfs:// link names is.
@@ -56,7 +57,7 @@
 An alist of CID and the paths, relative to SCOPE, that have it."
   (let* ((scope (file-name-as-directory (file-truename scope)))
          (table (make-hash-table :test #'equal)))
-    (dolist (archive (pos-ledger-roots scope))
+    (dolist (archive (pos-ledger-declared-roots scope))
       (dolist (pair (if (pos-ledger-kept archive)
                         (pos-ledger-fold-cids archive)
                       (pos-cid-tree archive)))
@@ -114,19 +115,20 @@ file's NAME, and its BYTES once read."
 A `pos-index--held', its bytes not yet read; or nil if INDEX gives no
 file a keeper keeps.  A directory is not a file: the protocol reads
 none."
-  (seq-some
-   (lambda (base)
-     (let* ((file (expand-file-name (concat base (when path (concat "/" path))) scope))
-            (archive (seq-find
-                      (lambda (a) (string-prefix-p (file-name-as-directory a) file))
-                      (pos-ledger-roots scope)))
-            (url (and archive (pos-ledger-kept archive)))
-            (entry (and url (assoc (file-relative-name file archive)
-                                   (pos-history-entries (pos-ledger-history archive))))))
-       (and entry
-            (pos-index--held-make :url url :cid (alist-get 'cid (cdr entry))
-                                  :name (file-name-nondirectory file)))))
-   (cdr (assoc cid index))))
+  (let ((archives (and (assoc cid index) (pos-ledger-declared-roots scope))))
+    (seq-some
+     (lambda (base)
+       (let* ((file (expand-file-name (concat base (when path (concat "/" path))) scope))
+              (archive (seq-find
+                        (lambda (a) (string-prefix-p (file-name-as-directory a) file))
+                        archives))
+              (url (and archive (pos-ledger-kept archive)))
+              (entry (and url (assoc (file-relative-name file archive)
+                                     (pos-history-entries (pos-ledger-history archive))))))
+         (and entry
+              (pos-index--held-make :url url :cid (alist-get 'cid (cdr entry))
+                                    :name (file-name-nondirectory file)))))
+     (cdr (assoc cid index)))))
 
 (defun pos-index-resolve (scope uri)
   "Return where the file URI names is, from SCOPE's index.
