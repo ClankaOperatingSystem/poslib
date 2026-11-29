@@ -23,8 +23,8 @@
 ;; The index from CID to path, for a scope's archives and those its
 ;; configurations declare beneath it, found without walking the tree.
 ;; It is ephemera: kept in the scope's _index/, rebuilt from the sealed
-;; archives whenever it is missing or cannot answer, and never itself
-;; evidence.
+;; archives when it is missing or lacks a CID a ledger enrols, and never
+;; itself evidence.  A link no ledger enrols does not rebuild it.
 ;;
 ;; - `pos-index-build': rebuild and save a scope's index.
 ;; - `pos-index-resolve': where the file an ipfs:// link names is.
@@ -130,21 +130,43 @@ none."
                                     :name (file-name-nondirectory file)))))
      (cdr (assoc cid index)))))
 
+(defun pos-index--stale-p (scope index cid)
+  "Return non-nil if INDEX, SCOPE's saved one, may lack what it should have.
+It does when there is none, or a ledger beneath SCOPE enrols CID and
+INDEX does not have it, as when an item was sealed after the index
+was built.  A ledger that records no CIDs, a legacy one, cannot say,
+and the index is taken to lack it.  Nothing is hashed."
+  (or (null index)
+      (and (not (assoc cid index))
+           (seq-some (lambda (archive)
+                       (condition-case nil
+                           (rassoc cid (pos-ledger-fold-cids archive))
+                         (pos-ledger-refused t)))
+                     (pos-ledger-declared-roots scope)))))
+
+(defun pos-index--current (scope cid)
+  "Return SCOPE's index, rebuilt first if it may lack CID's file."
+  (let ((saved (pos-index--load scope)))
+    (if (pos-index--stale-p scope saved cid) (pos-index-build scope) saved)))
+
 (defun pos-index-resolve (scope uri)
   "Return where the file URI names is, from SCOPE's index.
 A file on disk, or for a file a keeper keeps, the URL the keeper has it
-at.  The index is rebuilt if it does not have it."
+at.  The index is rebuilt first only if it may lack it, as
+`pos-index--stale-p' says."
   (pcase-let* ((scope (file-name-as-directory (file-truename scope)))
                (`(,cid . ,path) (pos-index--parse uri))
                (kept (lambda (index)
                        (pcase (pos-index--kept scope index cid path)
                          ((cl-struct pos-index--held url (cid file-cid))
                           (concat (string-remove-suffix "/" url) "/ipfs/" file-cid))))))
-    (or (pos-index--lookup scope (pos-index--load scope) cid path)
-        (funcall kept (pos-index--load scope))
-        (pos-index--lookup scope (pos-index-build scope) cid path)
-        (funcall kept (pos-index--load scope))
-        (error "No archived file for %s under %s" uri scope))))
+    (let* ((index (pos-index--current scope cid))
+           (found (lambda (index)
+                    (or (pos-index--lookup scope index cid path) (funcall kept index)))))
+      (or (funcall found index)
+          ;; The saved index has the CID at a path no longer there.
+          (and (assoc cid index) (funcall found (pos-index-build scope)))
+          (error "No archived file for %s under %s" uri scope)))))
 
 (defun pos-index--kept-read (scope uri)
   "Return what a keeper has of the file URI names, from SCOPE's index.
@@ -152,8 +174,7 @@ A `pos-index--held' with the bytes the keeper answers with; or nil if
 no keeper keeps such a file."
   (pcase-let* ((scope (file-name-as-directory (file-truename scope)))
                (`(,cid . ,path) (pos-index--parse uri)))
-    (when-let* ((held (or (pos-index--kept scope (pos-index--load scope) cid path)
-                          (pos-index--kept scope (pos-index-build scope) cid path))))
+    (when-let* ((held (pos-index--kept scope (pos-index--current scope cid) cid path)))
       (setf (pos-index--held-bytes held)
             (pos-remote-read (funcall pos-remote-keeper-function (pos-index--held-url held))
                              (pos-index--held-cid held)))

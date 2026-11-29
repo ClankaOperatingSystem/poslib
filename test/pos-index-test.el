@@ -68,6 +68,33 @@ It comes back byte for byte as it was."
       (should (pos-index-resolve scope (concat "ipfs://" note-cid)))
       (should (equal saved (pos-bytes-read file))))))
 
+(ert-deftest pos-index/a-link-no-ledger-enrols-does-not-rebuild-the-index ()
+  "A link to a CID no ledger enrols is refused without a rebuild.
+Rebuilding hashes every archive on disk, and could find nothing: no
+ledger names the CID."
+  (pos-index-test-with-sealed
+    (pos-index-build scope)
+    (let ((builds 0))
+      (cl-letf* ((build (symbol-function 'pos-index-build))
+                 ((symbol-function 'pos-index-build)
+                  (lambda (scope) (cl-incf builds) (funcall build scope))))
+        (should-error (pos-index-resolve scope "ipfs://bafkreiaaaa"))
+        (should-not (pos-index--kept-read scope "ipfs://bafkreiaaaa"))
+        (should (= 0 builds))))))
+
+(ert-deftest pos-index/an-item-sealed-after-the-index-is-built-is-found ()
+  "An index lacking a CID that a ledger enrols is rebuilt, and finds it."
+  (pos-test-with-scope
+    (pos-test-scope-sealed scope)
+    (pos-index-build scope)
+    (pos-test-write-bytes (expand-file-name "note.md" scope) "note")
+    (pos-test-approve (pos-seal-plan (expand-file-name "note.md" scope)
+                                     (pos-test-archived scope "note.md")))
+    (should (equal (file-truename (pos-test-archived scope "note.md"))
+                   (pos-index-resolve
+                    scope (concat "ipfs://"
+                                  (pos-cid-file (pos-test-archived scope "note.md"))))))))
+
 (ert-deftest pos-index/a-kept-archive-is-indexed-from-its-ledger ()
   "The index of a kept archive holds the CIDs its ledger folds to.
 What a keeper keeps is not on disk to hash, so the ledger's CIDs stand
