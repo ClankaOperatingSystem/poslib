@@ -377,7 +377,21 @@ checked.  Refuse `not-yaml', then `not-a-mapping', then
                          found)))
     parsed))
 
+(defvar pos-node--configs (make-hash-table :test #'equal)
+  "The configurations read, by their text: parsing YAML is slow.
+Kept to a few dozen, cleared when more are read.")
+
 (defun pos-node-read-config (text)
+  "Return the configuration in TEXT, as `pos-node--read-config' does.
+A text read before is not parsed again."
+  (copy-tree
+   (or (gethash text pos-node--configs)
+       (progn
+         (when (> (hash-table-count pos-node--configs) 64)
+           (clrhash pos-node--configs))
+         (puthash text (pos-node--read-config text) pos-node--configs)))))
+
+(defun pos-node--read-config (text)
   "Return the configuration in TEXT, a config.yaml's, checked.
 An alist of projects, methodologies, harnesses, image, bin, exclude,
 children, worktrees, archives, server and warnings, with defaults
