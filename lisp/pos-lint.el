@@ -52,6 +52,8 @@
 ;;   share a file-level ID.
 ;; - `pos-lint-unignored-children': report each declared child with a
 ;;   remote, and each declared worktree, that Git does not ignore.
+;; - `pos-lint-undeclared-archives': report each archive under ROOT
+;;   that no configuration declares.
 ;; - `pos-lint-tracked-ephemera': report each file Git tracks in an
 ;;   underscore directory of ROOT's tree.
 ;; - `pos-lint-dependency-rule': report the references by ROOT's own
@@ -70,6 +72,7 @@
 (require 'pos-corpus)
 (require 'pos-dependency)
 (require 'pos-git)
+(require 'pos-ledger)
 (require 'pos-lock)
 (require 'pos-node)
 (require 'pos-project)
@@ -462,6 +465,23 @@ the file, its path from ROOT."
                         findings))))))))
     (nreverse findings)))
 
+(defun pos-lint-undeclared-archives (root)
+  "Report each archive under ROOT that no configuration declares.
+The reading commands find archives from the configurations, so they
+do not see one at a scope no configuration declares; this check walks
+the tree to find it, `pos-ledger-undeclared-roots'.  A refusal of the
+walk is reported in its place.  The finding is at the archive."
+  (condition-case err
+      (mapcar (lambda (archive)
+                (pos-finding-make
+                 :file archive :line 1
+                 :message (format "undeclared-archive: %s: no configuration declares it, so reading commands do not see it; add its scope to a configuration's archives"
+                                  (file-relative-name archive (expand-file-name root)))))
+              (pos-ledger-undeclared-roots root))
+    (pos-ledger-refused
+     (list (pos-finding-make :file (expand-file-name root) :line 1
+                             :message (format "undeclared-archive: %s" (nth 2 err)))))))
+
 (defun pos-lint--not-ignored-p (dir path)
   "Return non-nil if the repository at DIR does not ignore PATH.
 PATH is relative to DIR.  A rule in .gitignore or in info/exclude, as
@@ -525,6 +545,7 @@ As pos-dependency.el has the rule; each finding names the rule."
     pos-lint-methodology-checks
     pos-lint-skills-lock
     pos-lint-unignored-children
+    pos-lint-undeclared-archives
     pos-lint-tracked-ephemera
     pos-person-lint
     pos-blocker-lint)
