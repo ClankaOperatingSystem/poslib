@@ -204,7 +204,8 @@ BODY, with its CONTENT-TYPE, is sent if given.  Any answer but 200 or
 201 is refused, by the kind its body names or its status means.
 Given no token, the request carries the one kept for the keeper by
 signing in, if there is one; and a keeper not seen before, refusing it,
-is asked once more with a token already kept that it takes."
+is asked once more with a token already kept that it takes.  A kept
+token the keeper refuses is held expired and, refreshed, tried once more."
   (let* ((url (string-remove-suffix "/" (pos-remote-http-url archive)))
          (given (let ((token (pos-remote-http-token archive)))
                   (unless (member token '(nil "")) token)))
@@ -216,8 +217,16 @@ is asked once more with a token already kept that it takes."
                              (when content-type
                                `(("Content-Type" . ,content-type))))
                      body)))
-         (answer (funcall exchange (or given (pos-signin-token url)))))
-    (when (and (eql (car answer) 401) (null given))
+         (kept (unless given (pos-signin-token url)))
+         (answer (funcall exchange (or given kept))))
+    ;; A kept token the keeper refuses is held expired, so that the
+    ;; next one is a refreshed token or a new sign-in, never it again.
+    (when (and (eql (car answer) 401) (null given) kept)
+      (pos-signin-forget url)
+      (let ((renewed (pos-signin-token url)))
+        (when renewed
+          (setq answer (funcall exchange renewed)))))
+    (when (and (eql (car answer) 401) (null given) (null kept))
       (let ((adopted (pos-signin-adopt url)))
         (when adopted
           (setq answer (funcall exchange adopted)))))
