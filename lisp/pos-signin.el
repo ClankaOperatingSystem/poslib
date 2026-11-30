@@ -36,6 +36,7 @@
 ;;   before takes a token already kept.
 ;; - `pos-signin-well-known': the path, at a keeper's origin, of how to
 ;;   sign in to it (RFC 9728).
+;; - `pos-signin-forget': hold a kept token its keeper refused expired.
 ;; - `pos-signin-soon': a token expiring within this many seconds is
 ;;   refreshed first.
 ;; - `pos-signin-browse-function': the function a person's browser is
@@ -231,6 +232,27 @@ The one kept for its origin, refreshed if it is about to expire."
       (let ((issuer (alist-get 'issuer entry)) (client (alist-get 'client_id entry)))
         (and (stringp issuer) (stringp client)
              (pos-signin--usable kept issuer client))))))
+
+(defun pos-signin-forget (url)
+  "Hold the access token kept for the keeper at URL expired.
+Its keeper refused it, so it is not taken again: the next use refreshes
+it, or signing in asks for a new one.  Its refresh token is kept.
+Non-nil if a token was kept for that keeper."
+  (let* ((kept (pos-signin--load))
+         (entry (cdr (assoc (pos-signin--origin url) (pos-signin--kept-keepers kept))))
+         (key (and (listp entry)
+                   (stringp (alist-get 'issuer entry))
+                   (stringp (alist-get 'client_id entry))
+                   (concat (alist-get 'issuer entry) " " (alist-get 'client_id entry))))
+         (token (and key (cdr (assoc key (pos-signin--kept-tokens kept))))))
+    (when (and (listp token) token)
+      (setf (alist-get 'expires_at token) 0)
+      (setf (pos-signin--kept-tokens kept)
+            (cons (cons key token)
+                  (seq-remove (lambda (pair) (equal (car pair) key))
+                              (pos-signin--kept-tokens kept))))
+      (pos-signin--save kept)
+      t)))
 
 (defun pos-signin--record (kept url issuer client)
   "Record in KEPT that the keeper at URL takes ISSUER's token for CLIENT."

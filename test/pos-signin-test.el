@@ -213,6 +213,39 @@ With none kept, it opens nothing."
                        (pos-ledger-refused (nth 2 err)))))
       (should-not pos-signin-test-asked))))
 
+(ert-deftest pos-signin/a-token-the-keeper-refuses-is-refreshed ()
+  "A kept token the keeper refuses, though not expired, is not taken again.
+The request is made once more with a refreshed token, and that is kept."
+  (pos-signin-test-with-issuer
+    (pos-signin "https://one.keeper.example" 10)
+    (let* (sent
+           (pos-http-send-function
+            (lambda (_method _url headers _body)
+              (let ((bearer (cdr (assoc "Authorization" headers))))
+                (push bearer sent)
+                (if (equal bearer "Bearer access-2")
+                    (cons 200 "{\"events\":0}")
+                  (cons 401 ""))))))
+      (should (equal '((events . 0))
+                     (pos-remote-describe
+                      (pos-remote-http-create :url "https://one.keeper.example/x"))))
+      (should (equal '("Bearer access-2" "Bearer access-1") sent))
+      (should (equal "access-2" (pos-signin-token "https://one.keeper.example"))))))
+
+(ert-deftest pos-signin/signing-in-after-a-refused-token-opens-the-browser ()
+  "With a refused token that cannot be refreshed, signing in starts afresh.
+The request says to sign in, and signing in then opens the browser."
+  (pos-signin-test-with-issuer
+    (pos-signin "https://one.keeper.example" 10)
+    (setq pos-signin-test-refreshes nil)
+    (let ((pos-http-send-function (lambda (&rest _) (cons 401 ""))))
+      (pos-test-refused pos-ledger-refused "access"
+                        (pos-remote-describe
+                         (pos-remote-http-create :url "https://one.keeper.example/x"))))
+    (should (eq t (alist-get 'opened (pos-signin "https://one.keeper.example" 10))))
+    (should (equal 2 (length pos-signin-test-asked)))
+    (should (equal "access-2" (pos-signin-token "https://one.keeper.example")))))
+
 (ert-deftest pos-signin/what-either-library-keeps-the-other-reads ()
   "The shared fixture gives a kept file and the token each request carries.
 Each keeper's requests then carry the token recorded."
